@@ -378,6 +378,7 @@ if (process.argv[2] === 'serve') {
   expect('migrate needs the token', (await call('POST', undefined, {}, '/csa-2026-01-report/migrate')).status === 404);
   const m1 = await (await mig()).json();
   expect('migrate copies the KV reports', m1.copied === kvReports && m1.in_database === kvReports && m1.cursor === '');
+  expect('migrate makes the reported table and the figures read all reports again', store.get('reported/csa-2026-01-devices') === 'null' && store.get('figures/csa-2026-01-devices') === 'null');
   const m2 = await (await mig()).json();
   expect('migrate can be repeated without duplicates', m2.in_database === kvReports);
   expect('KV is left as it was', [...store.keys()].filter((k) => k.startsWith('csa-2026-01/')).length === kvReports);
