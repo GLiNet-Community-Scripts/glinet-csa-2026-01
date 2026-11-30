@@ -159,6 +159,11 @@ SHELL_RE="170\\.39\\.226\\.|/tmp/f([ ;|>]|\$)"
 #   ujaild                    that second program, run from a deleted file in /tmp
 #   lib/upgrade/keep.d/netifd /bin/ulogd and /etc/init.d/urandom_seed are appended, so a
 #                             firmware update carries it over (post 78 of topic 73056)
+# The extra lines stand before the script's own functions, so any call of the changed
+# urandom_seed runs them, whatever its argument: procd calls it twice at every boot (boot,
+# then running), and one call of "enabled" with the loader stopped brought back the loader
+# and, 30 seconds later, the second stage (RemoteToHome, 30 November 2026). This script
+# never calls it.
 # Findings of this family have a kind that starts with "backdoor-". --fix leaves them
 # alone: the second stage runs in memory only and runs any command, writes any file and
 # opens a proxy for its server, so what was done with it cannot be listed, and a
