@@ -725,8 +725,10 @@ async function resultPage(request, env, ctx) {
 // A device counts for the firmware of its first report with traces: who checks, upgrades
 // and checks again must not move the trace to the new firmware.
 // "Traces" as the dashboard counts them: the older backdoor apart, two known false alarms
-// of early scripts out, and the cloud handler's state file as a trace also where the
-// script that sent the report did not know it yet.
+// of early scripts out, a remote shell of GL.iNet's investigation in a report of a script
+// before 2.63 out (the dashboard's own rule, from shape.js; from 2.63 on the script judges
+// it and sends no finding for it), and the cloud handler's state file as a trace also where
+// the script that sent the report did not know it yet.
 // Worked out at most every 15 minutes and kept in KV in between.
 const REPORTED_KEY = 'reported/csa-2026-01';
 // Which device had its first report with traces on which firmware, and up to which time of
@@ -743,9 +745,9 @@ const NOT_TRACE = /^(applet-hijack \/usr\/sbin\/tailscaled?|(backdoor-host|backd
 const verKey = (v) => v.replace(/\d+/g, (n) => n.padStart(5, '0'));
 
 function attackTrace(r) {
-  const f = Array.isArray(r.findings) ? r.findings.filter((x) => typeof x === 'string') : [];
+  const { ioc, findings: f } = noGlinet({ ...r, ioc: Number(r.ioc) || 0, findings: Array.isArray(r.findings) ? r.findings.filter((x) => typeof x === 'string') : [], shell_ports: Array.isArray(r.shell_ports) ? r.shell_ports : [] });
   const not = f.filter((x) => NOT_TRACE.test(x) || x.startsWith('backdoor-')).length;
-  if ((Number(r.ioc) || 0) - not > 0) return true;
+  if (ioc - not > 0) return true;
   const at = Date.parse(String(r.state_file_time || '').replace(' UTC', 'Z').replace(' ', 'T'));
   return r.platform === 'openwrt' && r.astrowarp !== 'on' && (r.state_file_size == null || r.state_file_size === 0) && at >= Date.parse(ATTACK_DAY);
 }

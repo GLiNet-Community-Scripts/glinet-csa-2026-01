@@ -225,26 +225,47 @@ run "$D" "$OWL" --archive >/dev/null
 expect "firewall config is in the archive" 'tar -tzf "$(ls "$D"/out/*.tar.gz)" | grep -q "files/merged/etc/config/firewall"'
 umount "$D/m"
 
-echo; echo "=== 8. Pipe of the reported remote shell left in /tmp"
+echo; echo "=== 8. Pipe of the reported remote shell left in /tmp: REVIEW glinet-shell or remote-shell, never IOC (2.63)"
+# GL.iNet's post of 4 December 2026: shells to 170.39.226.219 from 2026-11-20 19:13 to
+# 2026-11-21 12:57 UTC were its own investigation. A trace that matches is REVIEW
+# glinet-shell, "probably GL.iNet's investigation", never called safe (Aaron, 6 December
+# 2026). The pipe's time is set with touch; whether a running shell uses it is tested with
+# the live processes below.
 D=$(mkscen pipe "$OWL")
 mnt "$D" "$OWL"
-mkdir -p "$D/m/tmp"; mkfifo "$D/m/tmp/f"
+mkdir -p "$D/m/tmp"; mkfifo "$D/m/tmp/f"; touch -d '2026-11-20 20:06:41 UTC' "$D/m/tmp/f"
 run "$D" "$OWL" --check >"$D/check.txt"; rc=$?
-grep -E -A1 '^ +IOC ' "$D/check.txt"
-expect "pipe /tmp/f = IOC, exit 1" '[ $rc = 1 ] && grep -q "IOC  *pipe  *\/tmp\/f" "$D/check.txt" && grep -q "last data 20.* UTC" "$D/check.txt"'
+grep -E -A1 '^ +(IOC|REVIEW|INFO) ' "$D/check.txt"
+expect "a pipe dated in GL.iNet's window = REVIEW glinet-shell, probably GL.iNet's investigation, not proof, never safe; exit 0, the clean verdict with a line on the pipe alone" '[ $rc = 0 ] && grep -A1 "REVIEW  *glinet-shell  *\/tmp\/f" "$D/check.txt" | grep -q "probably GL.iNet.s investigation: pipe of a remote shell, last data 2026-11-20 20:06:41 UTC. The shell matches what GL.iNet confirmed on 4 December 2026 as its own investigation: connections to 170.39.226.219 from 2026-11-20 19:13 to 2026-11-21 12:57 UTC, port 5088, 30000-46005, 50000 or 50001. Not proof: the script cannot see who was at the other end. No shell uses it now$" && grep -q "Summary: IOC=0 PERSIST=0 REVIEW=1 " "$D/check.txt" && ! grep -q "remote-shell" "$D/check.txt" && grep -q "Verdict: no gl-helper indicators found" "$D/check.txt" && ! grep -qi "safe" "$D/check.txt" && ! grep -q "glinet-investigation" "$D/check.txt" && ! grep -q "still running" "$D/check.txt"'
+expect "the pipe of GL.iNet's investigation alone: the line under the verdict, the legend line and Next steps that keep the evidence" 'grep -A2 "Verdict: no gl-helper indicators found" "$D/check.txt" | sed -n 2p | grep -qx "   Found: the pipe of a remote shell, probably GL.iNet.s investigation (REVIEW glinet-shell)." && grep -A2 "Verdict: no gl-helper indicators found" "$D/check.txt" | sed -n 3p | grep -qx "   It no longer runs." && grep -q "REVIEW   glinet-shell: a remote shell that matches what GL.iNet confirmed as its own investigation.$" "$D/check.txt" && grep -A1 "glinet-shell: a remote shell that matches" "$D/check.txt" | grep -qx "            Probably GL.iNet.s, not proof." && grep -A1 "== Next steps" "$D/check.txt" | grep -q "Keep the evidence: run the script with --archive" && ! grep -q "still runs here" "$D/check.txt"'
+expect "the legend under Result no longer names a remote shell for IOC" '! grep -q "IOC .*remote shell" "$D/check.txt"'
 run "$D" "$OWL" --fix >"$D/fix.txt"; rc=$?
-expect "fix removes the pipe, exit 2" '[ $rc = 2 ] && [ ! -e "$D/m/tmp/f" ] && grep -q "removed the pipe" "$D/fix.txt"'
+expect "--fix with only GL.iNet's pipe: nothing to fix, the pipe stays, the line under the verdict, exit 0" '[ $rc = 0 ] && [ -p "$D/m/tmp/f" ] && grep -q "No IOC found, nothing to remediate. REVIEW and INFO items were not touched." "$D/fix.txt" && ! grep -q "removed the pipe" "$D/fix.txt" && grep -A1 "Verdict: no gl-helper indicators found" "$D/fix.txt" | grep -q "Found: the pipe of a remote shell, probably GL.iNet.s investigation (REVIEW glinet-shell)."'
+touch -d '2026-11-21 12:57:59 UTC' "$D/m/tmp/f"
+run "$D" "$OWL" --check >"$D/check.txt"; rc=$?
+expect "the last second of the minute 12:57 still counts" '[ $rc = 0 ] && grep -q "REVIEW  *glinet-shell  *\/tmp\/f" "$D/check.txt"'
+touch -d '2026-11-25 10:00:00 UTC' "$D/m/tmp/f"
+run "$D" "$OWL" --check >"$D/check.txt"; rc=$?
+grep -E -A1 '^ +(IOC|REVIEW|INFO) ' "$D/check.txt"
+expect "a pipe dated 2026-11-25 with no shell running = REVIEW remote-shell with the reason, exit 0, clean verdict" '[ $rc = 0 ] && grep -A1 "REVIEW  *remote-shell  *\/tmp\/f" "$D/check.txt" | grep -q "pipe of a remote shell outside what GL.iNet confirmed: its last data was after GL.iNet.s window, and no shell that still runs uses it. GL.iNet confirmed as its investigation only connections to 170.39.226.219 from 2026-11-20 19:13 to 2026-11-21 12:57 UTC, to port 5088, 30000-46005, 50000 or 50001" && ! grep -qE "^ +IOC " "$D/check.txt" && grep -q "Verdict: no gl-helper indicators found" "$D/check.txt" && ! grep -q "glinet-shell" "$D/check.txt"'
+expect "a pipe outside GL.iNet's window alone: a line under the verdict, and Next steps that keep the evidence, though nothing else was found" 'grep -A3 "Verdict: no gl-helper indicators found" "$D/check.txt" | grep -q "Found: the pipe of a remote shell outside what GL.iNet confirmed (REVIEW remote-shell)." && grep -A1 "== Next steps" "$D/check.txt" | grep -q "Keep the evidence: run the script with --archive" && grep -q "REVIEW   remote-shell: a remote shell outside what GL.iNet confirmed as its investigation." "$D/check.txt" && ! grep -q "still runs here" "$D/check.txt"'
+touch -d '2026-11-20 19:12:59 UTC' "$D/m/tmp/f"
+run "$D" "$OWL" --check >"$D/check.txt"; rc=$?
+expect "one second before the window: REVIEW, before GL.iNet's window" '[ $rc = 0 ] && grep -A1 "REVIEW  *remote-shell  *\/tmp\/f" "$D/check.txt" | grep -q "its last data was before GL.iNet.s window"'
+touch -d '1970-01-01 00:05:00 UTC' "$D/m/tmp/f"
+run "$D" "$OWL" --check >"$D/check.txt"; rc=$?
+expect "a pipe from a clock that was not set: REVIEW, and says so" '[ $rc = 0 ] && grep -A1 "REVIEW  *remote-shell  *\/tmp\/f" "$D/check.txt" | grep -q "its time is from before the clock was set.*clock was not set, not a real date"'
 umount "$D/m"
 
-echo; echo "=== 8a. Only the shell's pipe: the owner's rc.local and crontab stay (issue 5)"
+echo; echo "=== 8a. Only a pipe outside GL.iNet's window: --fix changes nothing, rc.local and the crontab stay (issue 5, 2.63)"
 D=$(mkscen pipeown "$OWL")
 mnt "$D" "$OWL"
 mkdir -p "$D/m/tmp" "$D/m/etc/crontabs"; mkfifo "$D/m/tmp/f"
 printf '/usr/bin/my-own-thing &\nexit 0\n' >"$D/m/etc/rc.local"
 echo '0 3 * * * /usr/bin/my-backup' >"$D/m/etc/crontabs/root"
 run "$D" "$OWL" --fix >"$D/fix.txt"; rc=$?
-grep -E 'left /|removed|restored' "$D/fix.txt"
-expect "fix removes the pipe and leaves rc.local and the crontab, exit 2" '[ $rc = 2 ] && [ ! -e "$D/m/tmp/f" ] && grep -q my-own-thing "$D/m/etc/rc.local" && grep -q my-backup "$D/m/etc/crontabs/root" && grep -q "left /etc/rc.local as it is" "$D/fix.txt"'
+grep -E 'left /|removed|restored|nothing to' "$D/fix.txt"
+expect "fix leaves the pipe of today, rc.local and the crontab, exit 0" '[ $rc = 0 ] && [ -p "$D/m/tmp/f" ] && grep -q my-own-thing "$D/m/etc/rc.local" && grep -q my-backup "$D/m/etc/crontabs/root" && grep -q "nothing to remediate" "$D/fix.txt" && grep -q "REVIEW  *remote-shell  *\/tmp\/f" "$D/fix.txt"'
 umount "$D/m"
 
 echo; echo "=== 8b. Blocking the older backdoor's servers is not the backdoor (issue 5)"
@@ -304,7 +325,7 @@ expect "ZeroTier identity listed once, from the configuration" '[ $(C | grep -c 
 expect "Tailscale state of the router" 'C | grep -q "Tailscale  */etc/tailscale/tailscaled.state"'
 expect "no key content or public key anywhere in the output" '! grep -q "SECRET\|AAAATESTPUB" "$D/check.txt"'
 expect "no advice to revoke without indicators" '! grep -q "listed above under" "$D/check.txt" && ! grep -q "treat all of these as copied" "$D/check.txt"'
-mkdir -p "$D/m/tmp"; mkfifo "$D/m/tmp/f"
+mkdir -p "$D/m/etc/config/.gl"; echo x >"$D/m/etc/config/.gl/gl-helper"
 run "$D" "$OWC" --check >"$D/check2.txt"; rc=$?
 expect "with an indicator: exit 1, the advice to revoke and a pointer to the list" '[ $rc = 1 ] && grep -q "treat all of these as copied" "$D/check2.txt" && grep -q "listed above under" "$D/check2.txt"'
 umount "$D/m"
@@ -933,12 +954,15 @@ readcode() { # the code in a file of script output, line $2 of those that carry 
 		console.log(c ? `v=${c.v} p=${c.p} k=${c.k.join(".")} g=${c.g} n=${c.n} f=${c.f} rv=${c.rv}` + (c.dev && c.dev.model ? ` dev=${c.dev.model}/${c.dev.ver.join(".")}/${c.dev.test ? "test" : "release"}` : "") : "invalid");' \
 		"$(dirname "$T")/worker/src/result.html" "$(grep -o "$3/#[0-9A-Z-]*" "$1" | sed -n "${2}p" | sed 's/.*#//')"
 }
+# the kinds of the remote shell in the first code of a file (since 2.63: ps and cs for a
+# shell that still runs, pp for its pipe alone), as the page reads them: "ps.cs", or nothing
+shellkinds() { readcode "$1" 1 "$2" | sed -n 's/.* k=\([^ ]*\) .*/\1/p' | tr . '\n' | grep -xE 'ps|pp|cs' | tr '\n' . | sed 's/\.$//'; }
 D=$(mkscen link "$OWL")
 mnt "$D" "$OWL"
 run "$D" "$OWL" --check >"$D/check.txt"
 grep -B1 'csa.gl-i.net/#' "$D/check.txt"
 expect "the address is short: the host, a # and nine characters without I, L, O or U" 'grep -qE "^   >>> https://csa\.gl-i\.net/#[0-9A-HJKMNP-TV-Z]{9}$" "$D/check.txt"'
-mkdir -p "$D/m/tmp" "$D/m/etc/config"; mkfifo "$D/m/tmp/f"; printf '#!/bin/sh\nmy-own-thing\n' >"$D/m/etc/rc.local"
+mkdir -p "$D/m/etc/config/.gl"; echo x >"$D/m/etc/config/.gl/gl-helper"; printf '#!/bin/sh\nmy-own-thing\n' >"$D/m/etc/rc.local"
 printf "config cloud\n\toption enable '1'\n" >"$D/m/etc/config/gl-cloud"; printf 'x http://up.adguardns.org/\n' >"$D/m/etc/config/other"
 run "$D" "$OWL" --check >"$D/check2.txt"
 GL_TRIAGE_RESULT_URL=http://127.0.0.1/x/ run "$D" "$OWL" --fix >"$D/fix.txt"
@@ -971,6 +995,20 @@ if command -v node >/dev/null 2>&1; then
 fi
 expect "an unknown model or a version that does not fit: the short address, as before" 'grep -qE "csa\.gl-i\.net/#[0-9A-HJKMNP-TV-Z]{9}$" "$D/check5.txt" && grep -qE "csa\.gl-i\.net/#[0-9A-HJKMNP-TV-Z]{9}$" "$D/check6.txt" && ! grep -q "the model and its firmware version" "$D/check5.txt"'
 expect "nothing of a path or a name is in the address" '! grep "csa.gl-i.net/#" "$D/check2.txt" | grep -qi "rc.local\|adguard\|tmp"'
+umount "$D/m"
+# The remote shell is no IOC since 2.63: a trace of either kind, probably GL.iNet's
+# investigation or outside it, is a change listed for review, and three kinds of the code
+# say what is left of it: ps (outside it) or cs (probably GL.iNet's) for a shell that still
+# runs, pp for its pipe alone (here: no processes to read)
+D=$(mkscen linkpipe "$OWL")
+mnt "$D" "$OWL"
+mkdir -p "$D/m/tmp"; mkfifo "$D/m/tmp/f"; touch -d '2026-11-20 20:06:41 UTC' "$D/m/tmp/f"
+run "$D" "$OWL" --check >"$D/check.txt"
+touch -d '2026-11-25 10:00:00 UTC' "$D/m/tmp/f"
+run "$D" "$OWL" --check >"$D/check2.txt"
+if command -v node >/dev/null 2>&1; then
+	expect "the pipe alone, GL.iNet's (glinet-shell) or one outside its window (remote-shell): the kind pp, and a change for review" '[ "$(readcode "$D/check.txt" 1 csa.gl-i.net)" = "v=$V p=r k=pp g=x n=0 f=0 rv=-1" ] && [ "$(readcode "$D/check2.txt" 1 csa.gl-i.net)" = "v=$V p=r k=pp g=x n=0 f=0 rv=-1" ]'
+fi
 umount "$D/m"
 
 echo "=== a copy of this script on the device is not a trace"
@@ -1603,8 +1641,12 @@ if [ -n "$BB" ] && file -L "$BB" | grep -q 'statically linked'; then
 	printf '#!/bin/sh\necho "*nat"\necho "-A SDWAN_IP_MAPPING -d 127.0.0.1/32 -j DNAT --to-destination 127.0.0.1"\necho COMMIT\n' >"$L/rom/usr/sbin/iptables-save"
 	chmod +x "$L/rom/usr/sbin/iptables-save"; cp -p "$L/rom/usr/sbin/iptables-save" "$L/usr/sbin/iptables-save"
 	livep() { PATH=/usr/sbin:/bin TMPDIR=/tmp GL_TRIAGE_REPORT_URL=http://127.0.0.1:9/ chroot "$L" /bin/sh /t.sh --no-device-id "$@" </dev/null 2>&1; }
-	livep --no-report >"$L/tool.txt"
+	mv "$L/proc/4242" "$L/proc-4242"
+	livep --no-report >"$L/tool.txt"; rc=$?
+	mv "$L/proc-4242" "$L/proc/4242"
 	expect "a tool that is the base image's is run: its rule is found" 'grep -q "Trusted tools  *yes (/rom/bin/busybox" "$L/tool.txt" && grep -q "IOC  *fw-rule" "$L/tool.txt" && ! grep -q "tool-skipped" "$L/tool.txt"'
+	expect "the firewall rule is still IOC and makes the verdict ATTACKED, exit 1; its text no longer blames the shell (2.63)" '[ $rc = 1 ] && grep -q "Verdict: ATTACKED - a command sent through GoodCloud ran on this device" "$L/tool.txt" && grep -A1 "IOC  *fw-rule" "$L/tool.txt" | grep -q "rule left by a crafted command sent through GoodCloud; the command that opened the reported remote shell began with it" && grep -q "GL.iNet says was its own investigation where it matches the times and ports it gave." "$L/tool.txt" && ! grep -q "No malware files and no remote shell" "$L/tool.txt"'
+	expect "the legend and the next steps for the firewall rule do not say who sent the command (2.63)" 'grep -q "IOC      cloud-command, fw-rule: a crafted command sent through GoodCloud ran here.$" "$L/tool.txt" && sed -n "/^== Next steps/,\$p" "$L/tool.txt" | grep -q "^   - A crafted command sent through GoodCloud ran here as root. Such a command can read$" && ! grep -qi "from the attacker\|the attack reached" "$L/tool.txt"'
 	echo 'echo changed >/dev/null' >>"$L/usr/sbin/iptables-save"
 	livep --no-report >"$L/tool.txt"
 	grep -E -A1 'tool-skipped' "$L/tool.txt"
