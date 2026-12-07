@@ -498,6 +498,22 @@ if (process.argv[2] === 'serve') {
     const rows = [...[0, 1, 2, 3, 4].map((i) => kvm('1.10.1', i)), ...[0, 1, 2, 3, 4].map((i) => kvm('1.10.3', i))];
     const k = reportedTable(firstTraces(rows), { rm1: { r: ['1.10.3', '2026-11-22'] } });
     expect('where the report gives no build day, the archive does: a release from after the attack stays out', k.length === 1 && k[0].kind === 'KVM' && k[0].sku === 'GL-RM1' && k[0].firmware.join() === '1.10.1');
+    // a remote shell of GL.iNet's investigation is no trace for the table either, read as the worker reads the reports
+    {
+      const tdb = d1(), tput = tdb.raw.prepare('INSERT INTO reports (id, received, report) VALUES (?, ?, ?)'), SHL = ['connection 170.39.226.0/24', 'pipe /tmp/f', 'process remote-shell'];
+      const tr = (tag, o) => { for (let i = 0; i < 5; i++) tput.run(tag + i, '2026-11-22T12:00:00.00' + i + 'Z', JSON.stringify({ schema: 10, platform: 'openwrt', firmware: '4.8.1', ioc: 5, findings: SHL, astrowarp: 'off', state_file_size: -1, state_file_time: '', shell_started: '2026-11-20 21:40:24 UTC', shell_ports: [42499], pipe_time: '', device_id: tag + i, ...o })); };
+      tr('gl', { model: 'mt3000' });                                                       // GL.iNet's shell alone
+      tr('fw', { model: 'mt6000', ioc: 6, findings: [...SHL, 'fw-rule nat'] });            // the same and a firewall rule
+      tr('out', { model: 'axt1800', shell_started: '2026-11-20 18:00:00 UTC' });           // a shell before GL.iNet's times
+      tr('pipe', { model: 'be3600', ioc: 1, findings: ['pipe /tmp/f'], shell_started: '', shell_ports: [], pipe_time: '2026-11-21 03:00:00 UTC' }); // its pipe alone, written in them
+      tr('pport', { model: 'mt2500', ioc: 2, findings: ['connection 170.39.226.0/24', 'pipe /tmp/f'], shell_started: '', shell_ports: [4444], pipe_time: '2026-11-21 03:00:00 UTC' }); // the same, but to port 4444
+      tr('v63', { model: 'x3000', tool: '2.63', ioc: 1, findings: ['fw-rule nat'], review_items: [{ kind: 'remote-shell', path: '2345' }] }); // 2.63: a shell listed for review, and a firewall rule
+      tr('noport', { model: 'mt5000', tool: '2.62', ioc: 2, findings: ['process remote-shell'], shell_started: '2026-11-20 22:10:00 UTC', shell_ports: [] }); // a shell in GL.iNet's times without a port
+      const rows = tdb.raw.prepare(TRACE_SQL).all('', '9999');
+      for (const r of rows) for (const f of ['findings', 'shell_ports']) r[f] = JSON.parse(r[f] || '[]');
+      const arch = Object.fromEntries(['mt3000', 'mt6000', 'axt1800', 'be3600', 'mt2500', 'x3000', 'mt5000'].map((m) => [m, { r: ['4.8.1', '2026-08-01'] }])), t = reportedTable(firstTraces(rows), arch);
+      expect('the table leaves out devices whose only trace is a remote shell of GL.iNet’s investigation; with a firewall rule next to it, with a shell outside GL.iNet’s times or ports or with a start and no port, or from 2.63 on with what the script counts, they count', rows.length === 35 && rows[0].shell_ports.join() === '42499' && rows.some((r) => r.tool === '2.63') && t.map((m) => m.model).join() === 'axt1800,mt2500,mt5000,mt6000,x3000');
+    }
   }
   // every report these tests posted: what the worker took, the schema must let through
   let took = 0, lost = 0;
